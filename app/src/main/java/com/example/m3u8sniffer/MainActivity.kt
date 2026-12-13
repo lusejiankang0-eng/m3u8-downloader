@@ -17,7 +17,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.Level
 import com.arthenica.ffmpegkit.ReturnCode
 import org.json.JSONArray
 import org.json.JSONObject
@@ -187,12 +186,12 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             },
-            { log -> if (log.level == Level.ERROR) android.util.Log.e("M3U8Sniffer", log.message) },
+            { log -> android.util.Log.d("M3U8Sniffer", log.message) },
             { stats -> runOnUiThread {
-                progressBar.isIndeterminate = false
-                val p = stats.progress
-                if (p > 0) progressBar.progress = p.coerceIn(0, 100)
-                statusText.text = "下载并封装中 ${p.coerceAtLeast(0)}%　已用时 ${stats.time}ms"
+                // HLS live playlists may not expose a reliable total duration.
+                // Keep progress indeterminate rather than displaying a fabricated percentage.
+                progressBar.isIndeterminate = true
+                statusText.text = "下载并封装中　已处理时间 ${stats.time}ms"
             } }
         )
     }
