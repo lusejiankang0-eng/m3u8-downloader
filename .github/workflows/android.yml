@@ -30,8 +30,6 @@ jobs:
         with:
           gradle-version: '8.2'
 
-      # GitHub-hosted Ubuntu runners already include Android SDK.
-      # Avoid setup-android's legacy "tools" package request (removed from SDK).
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -50,13 +48,45 @@ jobs:
           test -d "$ANDROID_HOME/build-tools/34.0.0"
           echo "Android SDK is ready."
 
+      # Private key is injected only from GitHub Actions Secrets; never committed to the repository.
+      - name: Prepare stable signing key
+        id: signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            mkdir -p "$RUNNER_TEMP/m3u8-signing"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/m3u8-signing/release.jks"
+            test -s "$RUNNER_TEMP/m3u8-signing/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/m3u8-signing/release.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+            echo "Stable signing key loaded."
+          else
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not configured; only a temporary debug-signed APK will be built."
+          fi
+
       - name: Build debug APK
         run: gradle :app:assembleDebug --stacktrace
+
+      - name: Build release APK with fixed signature
+        if: steps.signing.outputs.has_key == 'true'
+        run: gradle :app:assembleRelease --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: M3U8Sniffer-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: M3U8Sniffer-APK
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
